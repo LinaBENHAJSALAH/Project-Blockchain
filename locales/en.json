@@ -15,5 +15,7 @@
 	"Tx": "Tx",
 	"$": "$",
 	"From": "From",
-	"Coinbase Transactions": "Coinbase Transactions"
+	"Coinbase Transactions": "Coinbase Transactions",
+	"Transaction": "Transaction",
+	"Portfolio": "Portfolio"
 }

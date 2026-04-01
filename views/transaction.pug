@@ -1,0 +1,305 @@
+extends layout
+
+block content
+  .container
+    h1 #{__('Transaction')}
+    
+    .row
+      .col-md-8
+        .well#transactionWell
+          h3
+            i.glyphicon.glyphicon-transfer
+            |  Create New Transaction
+          form.form-horizontal#transactionForm
+            .form-group
+              label.col-sm-3.control-label(for='senderAddress') Sender (Émetteur - Clé Publique):
+              .col-sm-9
+                .input-group
+                  span.input-group-addon
+                    i.glyphicon.glyphicon-user
+                  input#senderAddress.form-control(type='text', placeholder='Enter sender public key')
+            
+            .form-group
+              label.col-sm-3.control-label(for='receiverAddress') Receiver (Destinataire - Clé Publique):
+              .col-sm-9
+                .input-group
+                  span.input-group-addon
+                    i.glyphicon.glyphicon-user
+                  input#receiverAddress.form-control(type='text', placeholder='Enter receiver public key')
+            
+            .form-group
+              label.col-sm-3.control-label(for='transactionAmount') Amount (Montant):
+              .col-sm-9
+                .input-group
+                  span.input-group-addon BTC
+                  input#transactionAmount.form-control(type='number', step='0.01', min='0.01', value='1.00')
+                small.text-muted.balanceInfo Available: <span id="availableBalance">0.00</span> BTC
+            
+            .form-group
+              label.col-sm-3.control-label(for='transactionTime') Timestamp (Time):
+              .col-sm-9
+                .input-group
+                  span.input-group-addon
+                    i.glyphicon.glyphicon-time
+                  input#transactionTime.form-control(type='text', readonly)
+            
+            .form-group
+              label.col-sm-3.control-label(for='transactionSignature') Signature (ESH):
+              .col-sm-9
+                textarea#transactionSignature.form-control(rows='2', readonly, placeholder='Digital signature will appear here')
+            
+            .form-group
+              label.col-sm-3.control-label(for='transactionHash') Transaction Hash:
+              .col-sm-9
+                input#transactionHash.form-control(type='text', readonly, placeholder='Hash of transaction data')
+            
+            .form-group
+              .col-sm-offset-3.col-sm-9
+                button#signTransaction.btn.btn-warning.ladda-button(type='button', data-style='expand-right', style='margin-right: 10px;')
+                  span.ladda-label
+                    i.glyphicon.glyphicon-pencil
+                    |  Sign Transaction
+                button#addTransaction.btn.btn-success.ladda-button(type='button', data-style='expand-right', disabled)
+                  span.ladda-label
+                    i.glyphicon.glyphicon-plus
+                    |  Add to Blockchain
+
+      .col-md-4
+        .panel.panel-success
+          .panel-heading
+            h4 
+              i.glyphicon.glyphicon-check
+              |  Transaction Status
+          .panel-body#transactionStatus
+            p.text-muted Fill in the form and sign to create a transaction
+        
+        .panel.panel-default
+          .panel-heading
+            h4 
+              i.glyphicon.glyphicon-link
+              |  Quick Links
+          .panel-body
+            a.btn.btn-default.btn-block(href='/blockchain')
+              i.glyphicon.glyphicon-th-list
+              |  View Blockchain
+            a.btn.btn-default.btn-block(href='/portfolio')
+              i.glyphicon.glyphicon-briefcase
+              |  View Portfolio
+
+    .row(style='margin-top: 20px;')
+      .col-md-12
+        .panel.panel-info
+          .panel-heading
+            h4
+              i.glyphicon.glyphicon-info-sign
+              |  Transaction Class Attributes (Classe Transaction)
+          .panel-body
+            .row
+              .col-md-6
+                h5 Attributes:
+                ul
+                  li 
+                    strong adresse_emetteur: 
+                    | Public key of sender
+                  li 
+                    strong adresse_destinataire: 
+                    | Public key of receiver
+                  li 
+                    strong montant: 
+                    | Amount to transfer
+                  li 
+                    strong signature_ESH: 
+                    | Digital signature for verification
+                  li 
+                    strong timestamp: 
+                    | Time of transaction creation
+              .col-md-6
+                h5 Methods:
+                ul
+                  li 
+                    strong addTransaction(): 
+                    | Add transaction to blockchain
+                  li 
+                    strong vérifierIntegrité(): 
+                    | Verify transaction signature and data integrity
+                  li 
+                    strong calculateHash(): 
+                    | Generate hash of transaction data
+                  li 
+                    strong signTransaction(): 
+                    | Sign transaction with private key
+
+  script.
+    $(function() {
+      loadWalletInfo();
+      updateTimestamp();
+      setInterval(updateTimestamp, 1000);
+      
+      // Bind input events
+      $('#senderAddress, #receiverAddress, #transactionAmount').bind('input propertychange', function() {
+        updateTransactionHash();
+        resetTransactionState();
+      });
+      
+      // Sign transaction button
+      $('#signTransaction').click(function(e) {
+        e.preventDefault();
+        var l = Ladda.create(this);
+        l.start();
+        setTimeout(function() {
+          signTransaction();
+          l.stop();
+        }, 500);
+      });
+      
+      // Add transaction button
+      $('#addTransaction').click(function(e) {
+        e.preventDefault();
+        var l = Ladda.create(this);
+        l.start();
+        setTimeout(function() {
+          addTransaction();
+          l.stop();
+        }, 300);
+      });
+    });
+    
+    function loadWalletInfo() {
+      var wallet = BlockchainState.getWallet();
+      $('#availableBalance').text(wallet.balance.toFixed(2));
+    }
+    
+    function updateTimestamp() {
+      var now = new Date();
+      var formatted = now.toISOString().slice(0, 19).replace('T', ' ');
+      $('#transactionTime').val(formatted);
+    }
+    
+    function getTransactionText() {
+      return $('#senderAddress').val() +
+             $('#receiverAddress').val() +
+             $('#transactionAmount').val() +
+             $('#transactionTime').val();
+    }
+    
+    function updateTransactionHash() {
+      var text = getTransactionText();
+      if (text.length > 0) {
+        var hash = CryptoJS.SHA256(text).toString();
+        $('#transactionHash').val(hash);
+      } else {
+        $('#transactionHash').val('');
+      }
+    }
+    
+    function resetTransactionState() {
+      $('#transactionSignature').val('');
+      $('#addTransaction').prop('disabled', true);
+      $('#transactionStatus').html('<p class="text-muted">Transaction modified - needs re-signing</p>');
+      $('#transactionWell').removeClass('well-success well-error');
+    }
+    
+    function signTransaction() {
+      var wallet = BlockchainState.getWallet();
+      var myPublicKey = wallet.publicKey;
+      var sender = $('#senderAddress').val();
+      var receiver = $('#receiverAddress').val();
+      var amount = parseFloat($('#transactionAmount').val());
+      
+      // Validation basique
+      if (!sender || sender.length < 10) {
+        $('#transactionStatus').html('<p class="text-danger"><i class="glyphicon glyphicon-warning-sign"></i> Please enter a valid sender public key</p>');
+        return;
+      }
+      
+      if (!receiver || receiver.length < 10) {
+        $('#transactionStatus').html('<p class="text-danger"><i class="glyphicon glyphicon-warning-sign"></i> Please enter a valid receiver public key</p>');
+        return;
+      }
+      
+      if (receiver === sender) {
+        $('#transactionStatus').html('<p class="text-danger"><i class="glyphicon glyphicon-warning-sign"></i> Receiver must be different from sender!</p>');
+        return;
+      }
+      
+      if (!amount || amount <= 0) {
+        $('#transactionStatus').html('<p class="text-danger"><i class="glyphicon glyphicon-warning-sign"></i> Please enter a valid amount</p>');
+        return;
+      }
+      
+      // Déterminer le type de transaction
+      var isSending = (sender === myPublicKey);
+      var isReceiving = (receiver === myPublicKey);
+      var isExternal = !isSending && !isReceiving;
+      
+      // Cas 1: Je suis l'émetteur - vérifier le solde
+      if (isSending && amount > wallet.balance) {
+        $('#transactionStatus').html('<p class="text-danger"><i class="glyphicon glyphicon-warning-sign"></i> Insufficient balance! You have ' + wallet.balance.toFixed(2) + ' BTC</p>');
+        return;
+      }
+      
+      updateTransactionHash();
+      var hash = $('#transactionHash').val();
+      
+      // Create signature
+      var signature = CryptoJS.SHA256(hash + wallet.privateKey).toString();
+      $('#transactionSignature').val(signature);
+      
+      $('#addTransaction').prop('disabled', false);
+      $('#transactionWell').addClass('well-success');
+      
+      // Afficher le type de transaction
+      var txType, txTypeClass, txMessage;
+      if (isSending) {
+        txType = 'SENT';
+        txTypeClass = 'text-danger';
+        txMessage = 'You will send ' + amount.toFixed(2) + ' BTC';
+      } else if (isReceiving) {
+        txType = 'RECEIVED';
+        txTypeClass = 'text-success';
+        txMessage = 'You will receive ' + amount.toFixed(2) + ' BTC';
+      } else {
+        txType = '--- (External)';
+        txTypeClass = 'text-muted';
+        txMessage = 'External transaction between two other parties';
+      }
+      
+      $('#transactionStatus').html(
+        '<p class="text-success"><i class="glyphicon glyphicon-ok"></i> Transaction signed successfully!</p>' +
+        '<p>Type: <strong class="' + txTypeClass + '">' + txType + '</strong></p>' +
+        '<p>' + txMessage + '</p>' +
+        '<p>Click "Add to Blockchain" to confirm.</p>'
+      );
+    }
+    
+    function addTransaction() {
+      var wallet = BlockchainState.getWallet();
+      var transaction = {
+        sender: $('#senderAddress').val(),
+        receiver: $('#receiverAddress').val(),
+        amount: parseFloat($('#transactionAmount').val()),
+        timestamp: $('#transactionTime').val(),
+        signature: $('#transactionSignature').val()
+      };
+      
+      // Add transaction to blockchain state
+      BlockchainState.addTransaction(transaction);
+      
+      $('#transactionStatus').html(
+        '<p class="text-success"><i class="glyphicon glyphicon-ok"></i> Transaction added to blockchain!</p>' +
+        '<p><a href="/blockchain" class="btn btn-sm btn-primary">View Blockchain</a> ' +
+        '<a href="/portfolio" class="btn btn-sm btn-default">View Portfolio</a></p>'
+      );
+      
+      // Clear form for new transaction
+      $('#senderAddress').val('');
+      $('#receiverAddress').val('');
+      $('#transactionAmount').val('1.00');
+      $('#transactionSignature').val('');
+      $('#transactionHash').val('');
+      $('#addTransaction').prop('disabled', true);
+      $('#transactionWell').removeClass('well-success');
+      
+      // Update available balance
+      loadWalletInfo();
+    }

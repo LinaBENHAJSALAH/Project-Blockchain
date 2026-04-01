@@ -3,45 +3,148 @@ extends layout
 block content
   .container-fluid
     h1 #{__('Blockchain')}
-    .row.row-horizon
-      - var blocks = []
-      - blocks.push({block: 1, chain: 1, nonce: 11316, previous: '0000000000000000000000000000000000000000000000000000000000000000'})
-      - blocks.push({block: 2, chain: 1, nonce: 35230, previous: '000015783b764259d382017d91a36d206d0600e2cbb3567748f46a33fe9297cf'})
-      - blocks.push({block: 3, chain: 1, nonce: 12937, previous: '000012fa9b916eb9078f8d98a7864e697ae83ed54f5146bd84452cdafd043c19'})
-      - blocks.push({block: 4, chain: 1, nonce: 35990, previous: '0000b9015ce2a08b61216ba5a0778545bf4ddd7ceb7bbd85dd8062b29a9140bf'})
-      - blocks.push({block: 5, chain: 1, nonce: 56265, previous: '0000ae8bbc96cf89c68be6e10a865cc47c6c48a9ebec3c6cad729646cefaef83'})
-      each block in blocks
-        .col-xs-7
-          include includes/block
+    p.text-muted Blocks are mined when they contain 5 transactions. New transactions are added to the current block.
+    
+    .row(style='margin-bottom: 15px;')
+      .col-md-12
+        button#resetBlockchain.btn.btn-danger(type='button')
+          i.glyphicon.glyphicon-refresh
+          |  Reset Blockchain
+    
+    #blocksContainer.row.row-horizon
+      // Blocks will be rendered here by JavaScript
+
+  style.
+    .block-card {
+      margin: 10px;
+      min-width: 320px;
+      max-width: 380px;
+    }
+    .block-header {
+      padding: 15px;
+      border-bottom: 1px solid #ddd;
+    }
+    .block-header h4 {
+      margin: 0 0 15px 0;
+      text-align: center;
+      font-weight: bold;
+    }
+    .block-header .hash-item {
+      margin-bottom: 10px;
+    }
+    .block-header .hash-label {
+      font-weight: bold;
+      font-size: 12px;
+      color: #333;
+    }
+    .block-header .hash-value {
+      font-family: monospace;
+      font-size: 10px;
+      word-break: break-all;
+      color: #666;
+    }
+    .block-body {
+      padding: 15px;
+      background: #fff;
+      border-top: 1px solid #ddd;
+    }
+    .block-body h5 {
+      text-align: center;
+      font-weight: bold;
+      margin-bottom: 10px;
+    }
+    .block-body .tx-list {
+      font-size: 12px;
+      color: #555;
+      word-wrap: break-word;
+    }
 
   script.
     $(function() {
-      setup(1, 1);
-      setup(2, 1);
-      setup(3, 1);
-      setup(4, 1);
-      setup(5, 1);
+      renderBlocks();
+      
+      $('#resetBlockchain').click(function() {
+        if (confirm('Are you sure you want to reset the blockchain? All data will be lost.')) {
+          BlockchainState.resetState();
+          renderBlocks();
+        }
+      });
     });
-
-    function getText(block, chain) {
-      return $('#block'+block+'chain'+chain+'number').val() +
-             $('#block'+block+'chain'+chain+'nonce').val() +
-             $('#block'+block+'chain'+chain+'data').val() +
-             $('#block'+block+'chain'+chain+'previous').val();
-    }
-
-    function setup(block, chain) {
-      updateHash(block, chain);
-      $('#block'+block+'chain'+chain+'number').bind('input propertychange', function() { updateChain(block, chain); });
-      $('#block'+block+'chain'+chain+'nonce').bind('input propertychange', function() { updateChain(block, chain); });
-      $('#block'+block+'chain'+chain+'data').bind('input propertychange', function() { updateChain(block, chain); });
-      $('#block'+block+'chain'+chain+'mineButton').click(function(e) {
-          e.preventDefault();
-          var l = Ladda.create(this);
-          l.start();
-          setTimeout(function() {
-              mine(block, chain, true);
-              l.stop();
-            }, 250); // give UI time to update
-        });
+    
+    function renderBlocks() {
+      var blocks = BlockchainState.getBlocks();
+      var container = $('#blocksContainer');
+      container.empty();
+      
+      blocks.forEach(function(block, index) {
+        var txList = block.transactions.map(function(tx) {
+          return tx.id;
+        }).join(', ');
+        
+        if (txList === '') txList = 'No transactions';
+        
+        var wellClass = block.mined ? 'well-success' : 'well-error';
+        var mineButtonHtml = '';
+        
+        if (!block.mined && block.transactions.length > 0) {
+          mineButtonHtml = '<div style="margin-top: 15px;"><button class="btn btn-primary btn-block mine-btn" data-index="' + index + '">' +
+                           '<i class="glyphicon glyphicon-flash"></i> Mine Block</button></div>';
+        }
+        
+        var statusBadge = block.mined ? 
+          '<span class="label label-success">Mined</span>' : 
+          '<span class="label label-danger">Pending</span>';
+        
+        var blockHtml = 
+          '<div class="col-xs-6 col-md-4">' +
+            '<div class="well block-card ' + wellClass + '">' +
+              '<div class="block-header">' +
+                '<h4>Bloc ' + block.number + ' ' + statusBadge + '</h4>' +
+                '<div class="hash-item">' +
+                  '<div class="hash-label">Hash Bloc ' + block.number + '</div>' +
+                  '<div class="hash-value">' + block.hash.substring(0, 32) + '</div>' +
+                  '<div class="hash-value">' + block.hash.substring(32) + '</div>' +
+                '</div>' +
+                '<div class="hash-item">' +
+                  '<div class="hash-label">Hash Bloc Précédent (Bloc ' + (block.number - 1) + ')</div>' +
+                  '<div class="hash-value">' + block.previousHash.substring(0, 32) + '</div>' +
+                  '<div class="hash-value">' + block.previousHash.substring(32) + '</div>' +
+                '</div>' +
+                '<div class="hash-item">' +
+                  '<div class="hash-label">Hash Transactions (Bloc ' + block.number + ')</div>' +
+                  '<div class="hash-value">' + block.transactionsHash.substring(0, 32) + '</div>' +
+                  '<div class="hash-value">' + block.transactionsHash.substring(32) + '</div>' +
+                '</div>' +
+                '<div class="hash-item">' +
+                  '<div class="hash-label">Nonce: ' + block.nonce + '</div>' +
+                '</div>' +
+              '</div>' +
+              '<div class="block-body">' +
+                '<h5>Corps</h5>' +
+                '<div class="tx-list">' + txList + '</div>' +
+                mineButtonHtml +
+              '</div>' +
+            '</div>' +
+          '</div>';
+        
+        container.append(blockHtml);
+      });
+      
+      // Bind mine buttons
+      $('.mine-btn').click(function(e) {
+        e.preventDefault();
+        var index = $(this).data('index');
+        var btn = $(this);
+        btn.prop('disabled', true).html('<i class="glyphicon glyphicon-refresh"></i> Mining...');
+        
+        setTimeout(function() {
+          var result = BlockchainState.mineBlock(index);
+          if (result) {
+            renderBlocks();
+          } else {
+            alert('Mining failed!');
+            btn.prop('disabled', false).html('<i class="glyphicon glyphicon-flash"></i> Mine Block');
+          }
+        }, 500);
+      });
     }

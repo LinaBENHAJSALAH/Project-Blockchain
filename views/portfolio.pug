@@ -1,0 +1,161 @@
+extends layout
+
+block content
+  .container
+    h1 #{__('Portfolio')} (Portefeuille)
+    
+    .row
+      .col-md-6
+        .well#walletWell
+          h3 
+            i.glyphicon.glyphicon-briefcase
+            |  Wallet Information
+          form.form-horizontal
+            .form-group
+              label.col-sm-4.control-label(for='privateKey') Private Key (Clé Privée):
+              .col-sm-8
+                .input-group
+                  input#privateKey.form-control(type='password', readonly)
+                  span.input-group-btn
+                    button#togglePrivateKey.btn.btn-default(type='button')
+                      i.glyphicon.glyphicon-eye-open
+            
+            .form-group
+              label.col-sm-4.control-label(for='publicKey') Public Key (Clé Publique):
+              .col-sm-8
+                input#publicKey.form-control(type='text', readonly)
+            
+            .form-group
+              label.col-sm-4.control-label(for='walletBalance') Balance (Montant):
+              .col-sm-8
+                .input-group
+                  span.input-group-addon BTC
+                  input#walletBalance.form-control(type='text', readonly)
+            
+            .form-group
+              label.col-sm-4.control-label(for='walletAddress') Address (HASH160):
+              .col-sm-8
+                input#walletAddress.form-control(type='text', readonly)
+                small.text-muted HASH160 = RIPEMD160(SHA256(Public Key))
+            
+            .form-group
+              .col-sm-offset-4.col-sm-8
+                a.btn.btn-success(href='/transaction')
+                  i.glyphicon.glyphicon-transfer
+                  |  Make Transaction
+
+      .col-md-6
+        .well
+          h3
+            i.glyphicon.glyphicon-list-alt
+            |  Transaction History (Copie des Transactions)
+          .table-responsive
+            table.table.table-striped.table-hover#transactionHistory
+              thead
+                tr
+                  th ID
+                  th Type
+                  th Address
+                  th Amount
+                  th Time
+              tbody#transactionTableBody
+
+    .row(style='margin-top: 20px;')
+      .col-md-12
+        .panel.panel-info
+          .panel-heading
+            h4 
+              i.glyphicon.glyphicon-info-sign
+              |  Wallet Class Attributes (Classe Portefeuille)
+          .panel-body
+            ul
+              li 
+                strong clé_privée: 
+                | Private cryptographic key (never share!)
+              li 
+                strong clé_publique: 
+                | Public key derived from private key
+              li 
+                strong montant: 
+                | Current balance in the wallet
+              li 
+                strong copie_des_transactions: 
+                | Local copy of all wallet transactions
+              li 
+                strong adresse (HASH160): 
+                | Double hash of public key (SHA-256 + RIPEMD-160)
+
+  script.
+    $(function() {
+      loadWallet();
+      loadTransactions();
+      
+      $('#togglePrivateKey').click(function() {
+        var input = $('#privateKey');
+        var icon = $(this).find('i');
+        if (input.attr('type') === 'password') {
+          input.attr('type', 'text');
+          icon.removeClass('glyphicon-eye-open').addClass('glyphicon-eye-close');
+        } else {
+          input.attr('type', 'password');
+          icon.removeClass('glyphicon-eye-close').addClass('glyphicon-eye-open');
+        }
+      });
+    });
+    
+    function loadWallet() {
+      var wallet = BlockchainState.getWallet();
+      $('#privateKey').val(wallet.privateKey);
+      $('#publicKey').val(wallet.publicKey);
+      $('#walletBalance').val(wallet.balance.toFixed(2));
+      $('#walletAddress').val(wallet.address);
+    }
+    
+    function loadTransactions() {
+      var transactions = BlockchainState.getTransactions();
+      var wallet = BlockchainState.getWallet();
+      var tbody = $('#transactionTableBody');
+      tbody.empty();
+      
+      if (transactions.length === 0) {
+        tbody.append('<tr><td colspan="5" class="text-center text-muted">No transactions yet</td></tr>');
+        return;
+      }
+      
+      transactions.forEach(function(tx) {
+        var isSent = tx.sender === wallet.publicKey;
+        var isReceived = tx.receiver === wallet.publicKey;
+        var isExternal = !isSent && !isReceived;
+        
+        var typeClass, typeText, address, amountPrefix;
+        
+        if (isExternal) {
+          // Transaction between two other parties (not mine)
+          typeClass = 'text-muted';
+          typeText = '---';
+          address = tx.sender.substring(0, 6) + '→' + tx.receiver.substring(0, 6);
+          amountPrefix = '';
+        } else if (isSent) {
+          typeClass = 'text-danger';
+          typeText = 'Sent';
+          address = tx.receiver;
+          amountPrefix = '-';
+        } else {
+          typeClass = 'text-success';
+          typeText = 'Received';
+          address = tx.sender;
+          amountPrefix = '+';
+        }
+        
+        var addressDisplay = isExternal ? address : address.substring(0, 10) + '...';
+        
+        var row = '<tr>' +
+          '<td><small>' + tx.id + '</small></td>' +
+          '<td class="' + typeClass + '">' + typeText + '</td>' +
+          '<td><small>' + addressDisplay + '</small></td>' +
+          '<td>' + amountPrefix + tx.amount.toFixed(2) + ' BTC</td>' +
+          '<td><small>' + tx.timestamp + '</small></td>' +
+        '</tr>';
+        tbody.append(row);
+      });
+    }
